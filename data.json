@@ -1,0 +1,93 @@
+{
+ "_howto": "Weekly update: set updated; price {px,date,pk,pkdate}; trend {ma200,date}; append Friday close to weekly [{date,px}] and the FactSet close (day before report) too; append snapshot to snaps {date,fe,te}. Keep all history.",
+ "updated": "2026-12-02",
+ "source": "S&P close: AP. Earnings: FactSet Earnings Insight 19 Nov (next report 4 Dec).",
+ "price": {
+  "px": 7404.2,
+  "date": "2026-12-01",
+  "pk": 7818.93,
+  "pkdate": "2026-10-06",
+  "source": "Closing figures (AP)"
+ },
+ "snaps": [
+  {
+   "date": "2026-10-22",
+   "fe": 409.81,
+   "te": 298.19
+  },
+  {
+   "date": "2026-11-05",
+   "fe": 415.82,
+   "te": 289.5
+  },
+  {
+   "date": "2026-11-12",
+   "fe": 414.89,
+   "te": 298.91
+  },
+  {
+   "date": "2026-11-19",
+   "fe": 419.64,
+   "te": 313.36
+  }
+ ],
+ "hist": [],
+ "regions": {
+  "xus": {
+   "pe": 12.03,
+   "date": "2026-10-30",
+   "src": "MSCI ACWI ex USA factsheet"
+  }
+ },
+ "trend": {
+  "ma200": 7357.0,
+  "date": "2026-12-01",
+  "src": "estimated (7,345 on 17 Nov, rising ~1 point a day)"
+ },
+ "weekly": [
+  {
+   "date": "2026-10-22",
+   "px": 7663.43
+  },
+  {
+   "date": "2026-11-05",
+   "px": 7353.73
+  },
+  {
+   "date": "2026-11-12",
+   "px": 7592.4
+  },
+  {
+   "date": "2026-11-13",
+   "px": 7561.67
+  },
+  {
+   "date": "2026-11-19",
+   "px": 7175.83
+  },
+  {
+   "date": "2026-11-20",
+   "px": 6910.39
+  },
+  {
+   "date": "2026-11-23",
+   "px": 7237.17
+  },
+  {
+   "date": "2026-11-25",
+   "px": 7182.78
+  },
+  {
+   "date": "2026-11-27",
+   "px": 7297.49
+  },
+  {
+   "date": "2026-11-30",
+   "px": 7344.73
+  },
+  {
+   "date": "2026-12-01",
+   "px": 7404.2
+  }
+ ]
+}
