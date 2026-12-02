@@ -8,7 +8,7 @@ def get(url, timeout=40):
 
 def prices():
     try:
-        j = json.loads(get('https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?range=5yr&interval=1d'))
+        j = json.loads(get('https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?range=5y&interval=1d'))
         r = j['chart']['result'][0]
         rows = [(dt.datetime.utcfromtimestamp(t).date().isoformat(), round(c, 2))
                 for t, c in zip(r['timestamp'], r['indicators']['quote'][0]['close']) if c]
