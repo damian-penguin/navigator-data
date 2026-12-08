@@ -54,6 +54,71 @@ def prev_trading_day(d):
         d -= dt.timedelta(days=1)
     return d
 
+# ---- v15: Nasdaq-100, Nasdaq Composite, Orbis Global Equity, gold ----------
+ORBIS_TICKERS = ['0P00000YGS', '0P00000YGS.F', '0P00000YGS.L', '0P0000GH47']  # Investor class (Bermuda), then SICAV
+
+def yahoo(sym, rng='5y', interval='1d'):
+    j = json.loads(get('https://query1.finance.yahoo.com/v8/finance/chart/%s?range=%s&interval=%s'
+                       % (urllib.request.quote(sym), rng, interval)))
+    r = j['chart']['result'][0]
+    q = r['indicators']['quote'][0]['close']
+    rows = [(dt.datetime.utcfromtimestamp(t).date().isoformat(), round(c, 2)) for t, c in zip(r['timestamp'], q) if c]
+    m = r.get('meta', {})
+    if m.get('regularMarketPrice') and m.get('regularMarketTime'):
+        ld = dt.datetime.utcfromtimestamp(m['regularMarketTime']).date().isoformat()
+        if not rows or ld > rows[-1][0]:
+            rows.append((ld, round(m['regularMarketPrice'], 2)))
+    if len(rows) < 5:
+        raise ValueError('too few rows for ' + sym)
+    return rows
+
+def summarise(rows, name, src):
+    k = max(range(len(rows)), key=lambda i: rows[i][1])
+    yr = rows[-260:]
+    return {'name': name, 'src': src, 'px': rows[-1][1], 'date': rows[-1][0],
+            'pk': rows[k][1], 'pkdate': rows[k][0], 'hi12': max(c for _, c in yr),
+            'hist': [[a, b] for a, b in rows[-320:]]}
+
+def monthly(rows):
+    m = {}
+    for a, b in rows:
+        m[a[:7]] = b
+    return [[k, v] for k, v in m.items()]
+
+def markets(d, spx_rows):
+    mk = d.get('mk', {})
+    lng = d.get('long', {})
+    for key, sym, name in [('ndx', '^NDX', 'Nasdaq-100'), ('ixic', '^IXIC', 'Nasdaq Composite'),
+                           ('gold', 'GC=F', 'Gold (USD/oz)')]:
+        try:
+            rows = yahoo(sym)
+            mk[key] = summarise(rows, name, 'Yahoo ' + sym)
+            print(key, mk[key]['px'], mk[key]['date'])
+        except Exception as e:
+            print(key, 'failed:', e)
+    for sym in ORBIS_TICKERS:
+        try:
+            rows = yahoo(sym)
+            mk['orbis'] = summarise(rows, 'Orbis Global Equity', 'Yahoo ' + sym)
+            print('orbis via', sym, rows[-1])
+            break
+        except Exception as e:
+            print('orbis', sym, 'failed:', e)
+    # long monthly history for drawdown charts (refresh once a day is plenty)
+    if lng.get('date') != dt.date.today().isoformat():
+        ser = lng.setdefault('series', {})
+        for key, syms in [('spx', ['^GSPC']), ('ndx', ['^NDX']), ('orbis', ORBIS_TICKERS)]:
+            for sym in syms:
+                try:
+                    ser[key] = monthly(yahoo(sym, 'max', '1mo'))
+                    print('long', key, sym, len(ser[key]))
+                    break
+                except Exception as e:
+                    print('long', key, sym, 'failed:', e)
+        lng['date'] = dt.date.today().isoformat()
+    d['mk'] = mk
+    d['long'] = lng
+
 def main():
     d = json.load(open('data.json'))
     now = dt.datetime.utcnow()
@@ -80,6 +145,10 @@ def main():
             print('FactSet', rep, fs)
     except Exception as e:
         print('FactSet failed:', e)
+    try:
+        markets(d, rows)
+    except Exception as e:
+        print('Markets failed:', e)
     d['updated'] = now.strftime('%Y-%m-%d %H:%M UTC')
     d['source'] = f'S&P: {src}. Earnings: FactSet Earnings Insight (EPS = close ÷ reported P/E).'
     json.dump(d, open('data.json', 'w'), indent=1)
