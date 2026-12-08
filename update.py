@@ -55,7 +55,29 @@ def prev_trading_day(d):
     return d
 
 # ---- v15: Nasdaq-100, Nasdaq Composite, Orbis Global Equity, gold ----------
-ORBIS_TICKERS = ['0P00000YGS', '0P00000YGS.F', '0P00000YGS.L', '0P0000GH47']  # Investor class (Bermuda), then SICAV
+AG = ('https://www.allangray.co.za/globalassets/documents-repository/fund/factsheet/'
+      'Orbis%20Investment%20Management%20Limited%20-%20All%20Funds/Files/ORB00%20-%20{}.pdf')
+
+def orbis_factsheet(today):
+    """Orbis Global Equity month-end price from the official Allan Gray / Orbis fact sheet (monthly)."""
+    from pypdf import PdfReader
+    y, m = today.year, today.month
+    for _ in range(4):
+        tag = '%04d-%02d' % (y, m)
+        try:
+            pdf = get(AG.format(tag))
+            if pdf.startswith(b'%PDF'):
+                t = re.sub(r'\s+', ' ', PdfReader(io.BytesIO(pdf)).pages[0].extract_text() or '')
+                p = re.search(r'Price\W{0,3}US\$\s?([\d,]+\.\d{2})', t)
+                si = re.search(r'Since Fund inception\s+(\d{1,2}\.\d)', t)
+                if p:
+                    return tag, float(p.group(1).replace(',', '')), (float(si.group(1)) if si else None)
+        except Exception as e:
+            print('factsheet', tag, e)
+        m -= 1
+        if m == 0:
+            y, m = y - 1, 12
+    return None
 
 def yahoo(sym, rng='5y', interval='1d'):
     j = json.loads(get('https://query1.finance.yahoo.com/v8/finance/chart/%s?range=%s&interval=%s'
@@ -96,25 +118,34 @@ def markets(d, spx_rows):
             print(key, mk[key]['px'], mk[key]['date'])
         except Exception as e:
             print(key, 'failed:', e)
-    for sym in ORBIS_TICKERS:
-        try:
-            rows = yahoo(sym)
-            mk['orbis'] = summarise(rows, 'Orbis Global Equity', 'Yahoo ' + sym)
-            print('orbis via', sym, rows[-1])
-            break
-        except Exception as e:
-            print('orbis', sym, 'failed:', e)
+    try:
+        fs = orbis_factsheet(dt.date.today())
+        if fs:
+            tag, px, si = fs
+            o = mk.get('orbis', {'name': 'Orbis Global Equity (fact-sheet price, monthly)', 'mhist': []})
+            mh = [r for r in o.get('mhist', []) if r[0] != tag] + [[tag, px]]
+            mh.sort()
+            o.update({'src': 'Allan Gray / Orbis monthly fact sheet (ORB00)', 'px': px, 'date': tag,
+                      'mhist': mh, 'since_inception': si,
+                      'pk': max(r[1] for r in mh), 'pkdate': max(mh, key=lambda r: r[1])[0]})
+            mk['orbis'] = o
+            print('orbis', tag, px, si)
+    except Exception as e:
+        print('orbis failed:', e)
     # long monthly history for drawdown charts (refresh once a day is plenty)
     if lng.get('date') != dt.date.today().isoformat():
         ser = lng.setdefault('series', {})
-        for key, syms in [('spx', ['^GSPC']), ('ndx', ['^NDX']), ('orbis', ORBIS_TICKERS)]:
-            for sym in syms:
+        for key, sym in [('spx', '^GSPC'), ('ndx', '^NDX')]:
+            for rng in ['50y', 'max']:
                 try:
-                    ser[key] = monthly(yahoo(sym, 'max', '1mo'))
-                    print('long', key, sym, len(ser[key]))
-                    break
+                    m = monthly(yahoo(sym, rng, '1mo'))
+                    if len(m) > len(ser.get(key, [])):
+                        ser[key] = m
+                    print('long', key, rng, len(m), m[0])
+                    if len(m) > 400:
+                        break
                 except Exception as e:
-                    print('long', key, sym, 'failed:', e)
+                    print('long', key, rng, 'failed:', e)
         lng['date'] = dt.date.today().isoformat()
     d['mk'] = mk
     d['long'] = lng
