@@ -54,6 +54,127 @@ def prev_trading_day(d):
         d -= dt.timedelta(days=1)
     return d
 
+# ---- v15: Nasdaq-100, Nasdaq Composite, Orbis Global Equity, gold ----------
+AG = ('https://www.allangray.co.za/globalassets/documents-repository/fund/factsheet/'
+      'Orbis%20Investment%20Management%20Limited%20-%20All%20Funds/Files/ORB00%20-%20{}.pdf')
+
+def orbis_factsheet(today):
+    """Orbis Global Equity month-end price from the official Allan Gray / Orbis fact sheet (monthly)."""
+    from pypdf import PdfReader
+    y, m = today.year, today.month
+    for _ in range(4):
+        tag = '%04d-%02d' % (y, m)
+        try:
+            pdf = get(AG.format(tag))
+            if pdf.startswith(b'%PDF'):
+                t = re.sub(r'\s+', ' ', PdfReader(io.BytesIO(pdf)).pages[0].extract_text() or '')
+                p = re.search(r'Price\W{0,3}US\$\s?([\d,]+\.\d{2})', t)
+                si = re.search(r'Since Fund inception\s+(\d{1,2}\.\d)', t)
+                if p:
+                    return tag, float(p.group(1).replace(',', '')), (float(si.group(1)) if si else None)
+        except Exception as e:
+            print('factsheet', tag, e)
+        m -= 1
+        if m == 0:
+            y, m = y - 1, 12
+    return None
+
+def yahoo(sym, rng='5y', interval='1d'):
+    j = json.loads(get('https://query1.finance.yahoo.com/v8/finance/chart/%s?range=%s&interval=%s'
+                       % (urllib.request.quote(sym), rng, interval)))
+    r = j['chart']['result'][0]
+    q = r['indicators']['quote'][0]['close']
+    rows = [(dt.datetime.utcfromtimestamp(t).date().isoformat(), round(c, 2)) for t, c in zip(r['timestamp'], q) if c]
+    m = r.get('meta', {})
+    if m.get('regularMarketPrice') and m.get('regularMarketTime'):
+        ld = dt.datetime.utcfromtimestamp(m['regularMarketTime']).date().isoformat()
+        if not rows or ld > rows[-1][0]:
+            rows.append((ld, round(m['regularMarketPrice'], 2)))
+    if len(rows) < 5:
+        raise ValueError('too few rows for ' + sym)
+    return rows
+
+def summarise(rows, name, src):
+    k = max(range(len(rows)), key=lambda i: rows[i][1])
+    yr = rows[-260:]
+    return {'name': name, 'src': src, 'px': rows[-1][1], 'date': rows[-1][0],
+            'pk': rows[k][1], 'pkdate': rows[k][0], 'hi12': max(c for _, c in yr),
+            'hist': [[a, b] for a, b in rows[-320:]]}
+
+def monthly(rows):
+    m = {}
+    for a, b in rows:
+        m[a[:7]] = b
+    return [[k, v] for k, v in m.items()]
+
+def markets(d, spx_rows):
+    mk = d.get('mk', {})
+    lng = d.get('long', {})
+    for key, sym, name in [('ndx', '^NDX', 'Nasdaq-100'), ('ixic', '^IXIC', 'Nasdaq Composite'),
+                           ('gold', 'GC=F', 'Gold (USD/oz)')]:
+        try:
+            rows = yahoo(sym)
+            mk[key] = summarise(rows, name, 'Yahoo ' + sym)
+            print(key, mk[key]['px'], mk[key]['date'])
+        except Exception as e:
+            print(key, 'failed:', e)
+    try:
+        fs = orbis_factsheet(dt.date.today())
+        if fs:
+            tag, px, si = fs
+            o = mk.get('orbis', {'name': 'Orbis Global Equity (fact-sheet price, monthly)', 'mhist': []})
+            mh = [r for r in o.get('mhist', []) if r[0] != tag] + [[tag, px]]
+            mh.sort()
+            o.update({'src': 'Allan Gray / Orbis monthly fact sheet (ORB00)', 'px': px, 'date': tag,
+                      'mhist': mh, 'since_inception': si,
+                      'pk': max(r[1] for r in mh), 'pkdate': max(mh, key=lambda r: r[1])[0]})
+            # one-off backfill of month-end prices from earlier fact sheets (up to 5 years)
+            if len(o['mhist']) < 24:
+                have = {r[0] for r in o['mhist']}
+                y, m = int(tag[:4]), int(tag[5:])
+                for _ in range(60):
+                    m -= 1
+                    if m == 0:
+                        y, m = y - 1, 12
+                    t2 = '%04d-%02d' % (y, m)
+                    if t2 in have:
+                        continue
+                    try:
+                        from pypdf import PdfReader
+                        pdf = get(AG.format(t2))
+                        if not pdf.startswith(b'%PDF'):
+                            continue
+                        tx = re.sub(r'\s+', ' ', PdfReader(io.BytesIO(pdf)).pages[0].extract_text() or '')
+                        pm = re.search(r'Price\W{0,3}US\$\s?([\d,]+\.\d{2})', tx)
+                        if pm:
+                            o['mhist'].append([t2, float(pm.group(1).replace(',', ''))])
+                    except Exception as e:
+                        print('backfill', t2, e)
+                o['mhist'].sort()
+                o['pk'] = max(r[1] for r in o['mhist'])
+                o['pkdate'] = max(o['mhist'], key=lambda r: r[1])[0]
+            mk['orbis'] = o
+            print('orbis', tag, px, si, len(o['mhist']))
+    except Exception as e:
+        print('orbis failed:', e)
+    # long monthly history for drawdown charts (refresh once a day is plenty)
+    if lng.get('date') != dt.date.today().isoformat():
+        ser = lng.setdefault('series', {})
+        for key, sym in [('spx', '^GSPC'), ('ndx', '^NDX')]:
+            for rng in ['50y', 'max']:
+                try:
+                    m = monthly(yahoo(sym, rng, '1mo'))
+                    if len(m) > len(ser.get(key, [])):
+                        ser[key] = m
+                    print('long', key, rng, len(m), m[0])
+                    if len(m) > 400:
+                        break
+                except Exception as e:
+                    print('long', key, rng, 'failed:', e)
+        lng['date'] = dt.date.today().isoformat()
+    d['mk'] = mk
+    d['long'] = lng
+
 def main():
     d = json.load(open('data.json'))
     now = dt.datetime.utcnow()
@@ -80,6 +201,10 @@ def main():
             print('FactSet', rep, fs)
     except Exception as e:
         print('FactSet failed:', e)
+    try:
+        markets(d, rows)
+    except Exception as e:
+        print('Markets failed:', e)
     d['updated'] = now.strftime('%Y-%m-%d %H:%M UTC')
     d['source'] = f'S&P: {src}. Earnings: FactSet Earnings Insight (EPS = close ÷ reported P/E).'
     json.dump(d, open('data.json', 'w'), indent=1)
