@@ -128,8 +128,33 @@ def markets(d, spx_rows):
             o.update({'src': 'Allan Gray / Orbis monthly fact sheet (ORB00)', 'px': px, 'date': tag,
                       'mhist': mh, 'since_inception': si,
                       'pk': max(r[1] for r in mh), 'pkdate': max(mh, key=lambda r: r[1])[0]})
+            # one-off backfill of month-end prices from earlier fact sheets (up to 5 years)
+            if len(o['mhist']) < 24:
+                have = {r[0] for r in o['mhist']}
+                y, m = int(tag[:4]), int(tag[5:])
+                for _ in range(60):
+                    m -= 1
+                    if m == 0:
+                        y, m = y - 1, 12
+                    t2 = '%04d-%02d' % (y, m)
+                    if t2 in have:
+                        continue
+                    try:
+                        from pypdf import PdfReader
+                        pdf = get(AG.format(t2))
+                        if not pdf.startswith(b'%PDF'):
+                            continue
+                        tx = re.sub(r'\s+', ' ', PdfReader(io.BytesIO(pdf)).pages[0].extract_text() or '')
+                        pm = re.search(r'Price\W{0,3}US\$\s?([\d,]+\.\d{2})', tx)
+                        if pm:
+                            o['mhist'].append([t2, float(pm.group(1).replace(',', ''))])
+                    except Exception as e:
+                        print('backfill', t2, e)
+                o['mhist'].sort()
+                o['pk'] = max(r[1] for r in o['mhist'])
+                o['pkdate'] = max(o['mhist'], key=lambda r: r[1])[0]
             mk['orbis'] = o
-            print('orbis', tag, px, si)
+            print('orbis', tag, px, si, len(o['mhist']))
     except Exception as e:
         print('orbis failed:', e)
     # long monthly history for drawdown charts (refresh once a day is plenty)
