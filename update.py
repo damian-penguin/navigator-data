@@ -94,12 +94,12 @@ def yahoo(sym, rng='5y', interval='1d'):
         raise ValueError('too few rows for ' + sym)
     return rows
 
-def summarise(rows, name, src):
+def summarise(rows, name, src, n=320):
     k = max(range(len(rows)), key=lambda i: rows[i][1])
     yr = rows[-260:]
     return {'name': name, 'src': src, 'px': rows[-1][1], 'date': rows[-1][0],
             'pk': rows[k][1], 'pkdate': rows[k][0], 'hi12': max(c for _, c in yr),
-            'hist': [[a, b] for a, b in rows[-320:]]}
+            'hist': [[a, b] for a, b in rows[-n:]]}
 
 def monthly(rows):
     m = {}
@@ -116,6 +116,15 @@ def markets(d, spx_rows):
             rows = yahoo(sym)
             mk[key] = summarise(rows, name, 'Yahoo ' + sym)
             print(key, mk[key]['px'], mk[key]['date'])
+        except Exception as e:
+            print(key, 'failed:', e)
+    # v16: S&P with 2 years of closes (200-day average), rand, breadth and regional ETFs
+    for key, sym, name, n in [('spx2', '^GSPC', 'S&P 500 (2 years)', 520), ('zar', 'USDZAR=X', 'USD/ZAR', 320),
+                              ('spy', 'SPY', 'SPY (S&P 500 ETF)', 320), ('rsp', 'RSP', 'RSP (equal-weight S&P ETF)', 320),
+                              ('vxus', 'VXUS', 'VXUS (world ex-US ETF)', 320), ('vgk', 'VGK', 'VGK (Europe ETF)', 320),
+                              ('ewj', 'EWJ', 'EWJ (Japan ETF)', 320), ('eem', 'EEM', 'EEM (emerging markets ETF)', 320)]:
+        try:
+            mk[key] = summarise(yahoo(sym, '2y' if n > 320 else '5y'), name, 'Yahoo ' + sym, n)
         except Exception as e:
             print(key, 'failed:', e)
     try:
