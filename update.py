@@ -39,7 +39,7 @@ def factset(today):
             if not pdf.startswith(b'%PDF'):
                 print('FactSet', d.isoformat(), 'not a PDF')
                 continue
-            text = ' '.join(p.extract_text() or '' for p in PdfReader(io.BytesIO(pdf)).pages[:8])
+            text = ' '.join(p.extract_text() or '' for p in PdfReader(io.BytesIO(pdf)).pages)
             parsed = parse_factset(re.sub(r'\s+', ' ', text))
             print('FactSet report', d.isoformat(), suffix or '-', 'parsed:', parsed)
             if parsed:
