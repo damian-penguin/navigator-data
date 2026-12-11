@@ -175,6 +175,76 @@ def markets(d, spx_rows):
     d['mk'] = mk
     d['long'] = lng
 
+# ---- v25: crash / recession precursors and liquidity stress (FRED needs no key for fredgraph.csv) ----
+FRED = {  # key: (FRED id, label, frequency kept for the live panel)
+    'curve3m': ('T10Y3M', '10-year minus 3-month Treasury yield (pts)', 'd'),
+    'curve2y': ('T10Y2Y', '10-year minus 2-year Treasury yield (pts)', 'd'),
+    'hy': ('BAMLH0A0HYM2', 'High-yield credit spread (pts)', 'd'),
+    'sofr': ('SOFR', 'SOFR (%)', 'd'),
+    'iorb': ('IORB', 'Interest on reserve balances (%)', 'd'),
+    'ff': ('DFF', 'Fed funds effective rate (%)', 'd'),
+    'rrp': ('RRPONTSYD', 'Fed reverse repo ($bn)', 'd'),
+    'claims': ('ICSA', 'Initial jobless claims', 'w'),
+    'reserves': ('WRESBAL', 'Bank reserves ($bn)', 'w'),
+    'sahm': ('SAHMREALTIME', 'Sahm rule recession indicator (pts)', 'm'),
+    'unrate': ('UNRATE', 'Unemployment rate (%)', 'm'),
+    'nfci': ('NFCI', 'Chicago Fed financial conditions index', 'w'),
+}
+YLIQ = {'vix': ('^VIX', 'VIX'), 'move': ('^MOVE', 'MOVE (Treasury volatility)'), 'dxy': ('DX-Y.NYB', 'US dollar index')}
+
+def fred(sid):
+    t = get('https://fred.stlouisfed.org/graph/fredgraph.csv?id=' + sid, 60).decode()
+    rows = []
+    for ln in t.splitlines()[1:]:
+        a, _, b = ln.partition(',')
+        try:
+            rows.append((a, float(b)))
+        except ValueError:
+            pass
+    if len(rows) < 5:
+        raise ValueError('too few rows for ' + sid)
+    return rows
+
+def month_avg(rows):
+    m = {}
+    for a, b in rows:
+        m.setdefault(a[:7], []).append(b)
+    return [[k, round(sum(v) / len(v), 4)] for k, v in m.items()]
+
+def liquidity(d):
+    L = d.get('liq', {})
+    rec = L.setdefault('recent', {})
+    lng = L.setdefault('long', {})
+    for k, (sid, lab, f) in FRED.items():
+        try:
+            rows = fred(sid)
+            keep = {'d': 420, 'w': 160, 'm': 60}[f]
+            rec[k] = {'name': lab, 'src': 'FRED ' + sid, 'freq': f, 'hist': [[a, b] for a, b in rows[-keep:]]}
+            lng[k] = month_avg(rows)
+            print('liq', k, rows[-1], len(rows))
+        except Exception as e:
+            print('liq', k, 'failed:', e)
+    for k, (sym, lab) in YLIQ.items():
+        try:
+            rows = yahoo(sym)
+            rec[k] = {'name': lab, 'src': 'Yahoo ' + sym, 'freq': 'd', 'hist': [[a, b] for a, b in rows[-420:]]}
+            if L.get('ldate') != dt.date.today().isoformat():
+                for rng in ['50y', 'max']:
+                    try:
+                        m = monthly(yahoo(sym, rng, '1mo'))
+                        if len(m) > len(lng.get(k, [])):
+                            lng[k] = m
+                        if len(m) > 300:
+                            break
+                    except Exception as e:
+                        print('liq long', k, rng, e)
+            print('liq', k, rows[-1])
+        except Exception as e:
+            print('liq', k, 'failed:', e)
+    L['ldate'] = dt.date.today().isoformat()
+    L['updated'] = dt.datetime.utcnow().strftime('%Y-%m-%d %H:%M UTC')
+    d['liq'] = L
+
 def main():
     d = json.load(open('data.json'))
     now = dt.datetime.utcnow()
@@ -205,6 +275,10 @@ def main():
         markets(d, rows)
     except Exception as e:
         print('Markets failed:', e)
+    try:
+        liquidity(d)
+    except Exception as e:
+        print('Liquidity failed:', e)
     d['updated'] = now.strftime('%Y-%m-%d %H:%M UTC')
     d['source'] = f'S&P: {src}. Earnings: FactSet Earnings Insight (EPS = close ÷ reported P/E).'
     json.dump(d, open('data.json', 'w'), indent=1)
