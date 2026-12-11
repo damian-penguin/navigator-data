@@ -47,15 +47,16 @@ def factset(today):
     return None, None
 
 def parse_factset(t):
-    f = re.search(r'forward 12-month P/E ratio (?:for the S&P 500 )?(?:is|of) (\d{1,2}\.\d)', t)
-    tr = re.search(r'trailing 12-month P/E ratio (?:for the S&P 500 )?(?:is|of) (\d{1,2}\.\d)', t)
+    f = re.search(r'forward 12-month P/E ratio (?:for the S&P 500 )?(?:is|of|was) (\d{1,2}\.\d)', t)
+    tr = re.search(r'trailing 12-month P/E ratio (?:for the S&P 500 )?(?:is|of|was) (\d{1,2}\.\d)', t)
     c = re.search(r'closing price of ([\d,]{4,6}\.\d{1,2})', t)
-    if not (f and c):
+    if not f:
         return None
-    close = float(c.group(1).replace(',', ''))
-    out = {'fe': round(close / float(f.group(1)), 2), 'close': close, 'fpe': float(f.group(1))}
+    out = {'fpe': float(f.group(1))}
     if tr:
-        out['te'] = round(close / float(tr.group(1)), 2)
+        out['tpe'] = float(tr.group(1))
+    if c:
+        out['close'] = float(c.group(1).replace(',', ''))
     return out
 
 def prev_trading_day(d):
@@ -275,6 +276,12 @@ def main():
         rep, fs = factset(now.date())
         if fs:
             snap_date = prev_trading_day(rep).isoformat()
+            if 'close' not in fs:  # use the S&P close on the day before the report
+                prior = [c for a, c in rows if a <= snap_date]
+                fs['close'] = prior[-1] if prior else last_px
+            fs['fe'] = round(fs['close'] / fs['fpe'], 2)
+            if 'tpe' in fs:
+                fs['te'] = round(fs['close'] / fs['tpe'], 2)
             snaps = [s for s in d.get('snaps', []) if s['date'] != snap_date]
             snaps.append({'date': snap_date, 'fe': fs['fe'], **({'te': fs['te']} if 'te' in fs else {})})
             d['snaps'] = sorted(snaps, key=lambda s: s['date'])
