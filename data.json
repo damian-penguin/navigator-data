@@ -1,6 +1,6 @@
 {
  "_howto": "Weekly update: set updated; price {px,date,pk,pkdate}; trend {ma200,date}; append Friday close to weekly [{date,px}] and the FactSet close (day before report) too; append snapshot to snaps {date,fe,te}. Keep all history.",
- "updated": "2026-12-11 06:11 UTC",
+ "updated": "2026-12-11 06:13 UTC",
  "source": "S&P: Yahoo Finance. Earnings: FactSet Earnings Insight (EPS = close \u00f7 reported P/E).",
  "price": {
   "px": 7046.57,
@@ -32,7 +32,8 @@
   },
   {
    "date": "2026-12-03",
-   "fe": 423.2
+   "fe": 423.2,
+   "te": 312.49
   }
  ],
  "hist": [
@@ -3965,7 +3966,7 @@
   "gold": {
    "name": "Gold (USD/oz)",
    "src": "Yahoo GC=F",
-   "px": 3674.8,
+   "px": 3674.4,
    "date": "2026-12-11",
    "pk": 5318.4,
    "pkdate": "2026-01-29",
@@ -5249,7 +5250,7 @@
     ],
     [
      "2026-12-11",
-     3674.8
+     3674.4
     ]
    ]
   },
@@ -28733,7 +28734,7 @@
      ],
      [
       "2026-12-11",
-      105.6
+      105.62
      ]
     ]
    }
@@ -57075,6 +57076,6 @@
    ]
   },
   "ldate": "2026-12-11",
-  "updated": "2026-12-11 06:11 UTC"
+  "updated": "2026-12-11 06:13 UTC"
  }
 }
