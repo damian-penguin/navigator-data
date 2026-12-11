@@ -24,16 +24,26 @@ def prices():
 def factset(today):
     from pypdf import PdfReader
     base = 'https://advantage.factset.com/hubfs/Website/Resources%20Section/Research%20Desk/Earnings%20Insight/EarningsInsight_{}.pdf'
+    hdr = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+           'Accept': 'application/pdf,*/*'}
     for back in range(0, 15):
         d = today - dt.timedelta(days=back)
-        try:
-            pdf = get(base.format(d.strftime('%m%d%y')))
-        except Exception:
-            continue
-        if not pdf.startswith(b'%PDF'):
-            continue
-        text = ' '.join(p.extract_text() or '' for p in PdfReader(io.BytesIO(pdf)).pages[:6])
-        return d, parse_factset(re.sub(r'\s+', ' ', text))
+        for suffix in ('', 'A'):
+            url = base.format(d.strftime('%m%d%y') + suffix)
+            try:
+                pdf = urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=40).read()
+            except Exception as e:
+                if back in (0, 7) or ('404' not in str(e)):
+                    print('FactSet', d.isoformat(), suffix or '-', 'not fetched:', str(e)[:80])
+                continue
+            if not pdf.startswith(b'%PDF'):
+                print('FactSet', d.isoformat(), 'not a PDF')
+                continue
+            text = ' '.join(p.extract_text() or '' for p in PdfReader(io.BytesIO(pdf)).pages[:8])
+            parsed = parse_factset(re.sub(r'\s+', ' ', text))
+            print('FactSet report', d.isoformat(), suffix or '-', 'parsed:', parsed)
+            if parsed:
+                return d, parsed
     return None, None
 
 def parse_factset(t):
