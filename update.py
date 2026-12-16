@@ -286,9 +286,14 @@ def main():
         rep, fs = factset(now.date())
         if fs:
             snap_date = prev_trading_day(rep).isoformat()
-            if 'close' not in fs:  # use the S&P close on the day before the report
-                prior = [c for a, c in rows if a <= snap_date]
-                fs['close'] = prior[-1] if prior else last_px
+            prior = [c for a, c in rows if a <= snap_date]
+            own = prior[-1] if prior else last_px
+            # The report's "closing price" match can pick up another figure (on 11 Dec it read 9,045.4).
+            # Use our own S&P close for the day before the report unless the report agrees within 3%.
+            if 'close' not in fs or abs(fs['close'] / own - 1) > 0.03:
+                if 'close' in fs:
+                    print('FactSet close', fs['close'], 'rejected; using feed close', own)
+                fs['close'] = own
             fs['fe'] = round(fs['close'] / fs['fpe'], 2)
             if 'tpe' in fs:
                 fs['te'] = round(fs['close'] / fs['tpe'], 2)
