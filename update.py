@@ -133,7 +133,8 @@ def markets(d, spx_rows):
     for key, sym, name, n in [('spx2', '^GSPC', 'S&P 500 (2 years)', 520), ('zar', 'USDZAR=X', 'USD/ZAR', 320),
                               ('spy', 'SPY', 'SPY (S&P 500 ETF)', 320), ('rsp', 'RSP', 'RSP (equal-weight S&P ETF)', 320),
                               ('vxus', 'VXUS', 'VXUS (world ex-US ETF)', 320), ('vgk', 'VGK', 'VGK (Europe ETF)', 320),
-                              ('ewj', 'EWJ', 'EWJ (Japan ETF)', 320), ('eem', 'EEM', 'EEM (emerging markets ETF)', 320)]:
+                              ('ewj', 'EWJ', 'EWJ (Japan ETF)', 320), ('eem', 'EEM', 'EEM (emerging markets ETF)', 320),
+                              ('kbe', 'KBE', 'KBE (US bank ETF)', 320), ('kre', 'KRE', 'KRE (US regional bank ETF)', 320)]:
         try:
             mk[key] = summarise(yahoo(sym, '2y' if n > 320 else '5y'), name, 'Yahoo ' + sym, n)
         except Exception as e:
@@ -285,9 +286,14 @@ def main():
         rep, fs = factset(now.date())
         if fs:
             snap_date = prev_trading_day(rep).isoformat()
-            if 'close' not in fs:  # use the S&P close on the day before the report
-                prior = [c for a, c in rows if a <= snap_date]
-                fs['close'] = prior[-1] if prior else last_px
+            prior = [c for a, c in rows if a <= snap_date]
+            own = prior[-1] if prior else last_px
+            # The report's "closing price" match can pick up another figure (on 11 Dec it read 9,045.4).
+            # Use our own S&P close for the day before the report unless the report agrees within 3%.
+            if 'close' not in fs or abs(fs['close'] / own - 1) > 0.03:
+                if 'close' in fs:
+                    print('FactSet close', fs['close'], 'rejected; using feed close', own)
+                fs['close'] = own
             fs['fe'] = round(fs['close'] / fs['fpe'], 2)
             if 'tpe' in fs:
                 fs['te'] = round(fs['close'] / fs['tpe'], 2)
