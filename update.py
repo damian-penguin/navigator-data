@@ -133,7 +133,8 @@ def markets(d, spx_rows):
     for key, sym, name, n in [('spx2', '^GSPC', 'S&P 500 (2 years)', 520), ('zar', 'USDZAR=X', 'USD/ZAR', 320),
                               ('spy', 'SPY', 'SPY (S&P 500 ETF)', 320), ('rsp', 'RSP', 'RSP (equal-weight S&P ETF)', 320),
                               ('vxus', 'VXUS', 'VXUS (world ex-US ETF)', 320), ('vgk', 'VGK', 'VGK (Europe ETF)', 320),
-                              ('ewj', 'EWJ', 'EWJ (Japan ETF)', 320), ('eem', 'EEM', 'EEM (emerging markets ETF)', 320)]:
+                              ('ewj', 'EWJ', 'EWJ (Japan ETF)', 320), ('eem', 'EEM', 'EEM (emerging markets ETF)', 320),
+                              ('kbe', 'KBE', 'KBE (US bank ETF)', 320), ('kre', 'KRE', 'KRE (US regional bank ETF)', 320)]:
         try:
             mk[key] = summarise(yahoo(sym, '2y' if n > 320 else '5y'), name, 'Yahoo ' + sym, n)
         except Exception as e:
