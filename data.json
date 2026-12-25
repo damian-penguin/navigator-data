@@ -1,6 +1,6 @@
 {
  "_howto": "Weekly update: set updated; price {px,date,pk,pkdate}; trend {ma200,date}; append Friday close to weekly [{date,px}] and the FactSet close (day before report) too; append snapshot to snaps {date,fe,te}. Keep all history.",
- "updated": "2026-12-24 20:01 UTC",
+ "updated": "2026-12-25 00:22 UTC",
  "source": "S&P: Yahoo Finance. Earnings: FactSet Earnings Insight (EPS = close \u00f7 reported P/E).",
  "price": {
   "px": 7430.93,
@@ -7453,16 +7453,12 @@
   "zar": {
    "name": "USD/ZAR",
    "src": "Yahoo USDZAR=X",
-   "px": 17.72,
-   "date": "2026-12-24",
+   "px": 17.73,
+   "date": "2026-12-25",
    "pk": 19.77,
    "pkdate": "2023-05-25",
    "hi12": 17.79,
    "hist": [
-    [
-     "2025-09-30",
-     17.27
-    ],
     [
      "2025-10-01",
      17.21
@@ -8737,7 +8733,11 @@
     ],
     [
      "2026-12-24",
-     17.72
+     17.78
+    ],
+    [
+     "2026-12-25",
+     17.73
     ]
    ]
   },
@@ -23073,7 +23073,7 @@
     ]
    ]
   },
-  "date": "2026-12-24"
+  "date": "2026-12-25"
  },
  "liq": {
   "recent": {
@@ -23082,10 +23082,6 @@
     "src": "FRED T10Y3M",
     "freq": "d",
     "hist": [
-     [
-      "2025-04-21",
-      0.08
-     ],
      [
       "2025-04-22",
       0.08
@@ -24761,6 +24757,10 @@
      [
       "2026-12-23",
       0.57
+     ],
+     [
+      "2026-12-24",
+      0.58
      ]
     ]
    },
@@ -24769,10 +24769,6 @@
     "src": "FRED T10Y2Y",
     "freq": "d",
     "hist": [
-     [
-      "2025-04-21",
-      0.67
-     ],
      [
       "2025-04-22",
       0.65
@@ -26448,6 +26444,10 @@
      [
       "2026-12-23",
       0.17
+     ],
+     [
+      "2026-12-24",
+      0.19
      ]
     ]
    },
@@ -44543,7 +44543,7 @@
     ],
     [
      "2026-12",
-     0.5929
+     0.5922
     ]
    ],
    "curve2y": [
@@ -46973,7 +46973,7 @@
     ],
     [
      "2026-12",
-     0.1794
+     0.18
     ]
    ],
    "hy": [
@@ -70719,7 +70719,7 @@
     ]
    ]
   },
-  "ldate": "2026-12-24",
-  "updated": "2026-12-24 20:02 UTC"
+  "ldate": "2026-12-25",
+  "updated": "2026-12-25 00:22 UTC"
  }
 }
