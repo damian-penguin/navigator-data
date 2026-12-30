@@ -211,6 +211,16 @@ FRED = {  # key: (FRED id, label, frequency kept for the live panel)
     'unrate': ('UNRATE', 'Unemployment rate (%)', 'm'),
     'nfci': ('NFCI', 'Chicago Fed financial conditions index', 'w'),
 }
+# v48: US core inflation, turned into % change on a year earlier (months with no figure a year earlier are skipped)
+def yoy(rows):
+    m = {a[:7]: b for a, b in rows}
+    out = []
+    for a, b in rows:
+        y = '%04d-%s' % (int(a[:4]) - 1, a[5:7])
+        if m.get(y):
+            out.append([a, round((b / m[y] - 1) * 100, 2)])
+    return out
+
 YLIQ = {'vix': ('^VIX', 'VIX'), 'move': ('^MOVE', 'MOVE (Treasury volatility)'), 'dxy': ('DX-Y.NYB', 'US dollar index')}
 
 def fred(sid):
@@ -245,6 +255,15 @@ def liquidity(d):
             print('liq', k, rows[-1], len(rows))
         except Exception as e:
             print('liq', k, 'failed:', e)
+    try:
+        r = yoy(fred('CPILFESL'))
+        if len(r) < 12:
+            raise ValueError('too few rows')
+        rec['cpicore'] = {'name': 'US core CPI (% on a year earlier)', 'src': 'FRED CPILFESL', 'freq': 'm', 'hist': r[-60:]}
+        lng['cpicore'] = [[a[:7], b] for a, b in r]
+        print('liq cpicore', r[-1])
+    except Exception as e:
+        print('liq cpicore failed:', e)
     for k, (sym, lab) in YLIQ.items():
         try:
             rows = yahoo(sym)
@@ -265,6 +284,50 @@ def liquidity(d):
     L['ldate'] = dt.date.today().isoformat()
     L['updated'] = dt.datetime.utcnow().strftime('%Y-%m-%d %H:%M UTC')
     d['liq'] = L
+
+# ---- v48: Shiller CAPE and MSCI forward P/Es ----
+def cape(d):
+    """Latest Shiller CAPE and the S&P level it was worked out from; the page moves it with the S&P until the next month."""
+    t = get('https://raw.githubusercontent.com/datasets/s-and-p-500/main/data/data.csv').decode()
+    rows = [r for r in csv.DictReader(io.StringIO(t)) if r.get('PE10') and r.get('SP500')]
+    r = [x for x in rows if float(x['PE10']) > 0][-1]
+    v, px = float(r['PE10']), float(r['SP500'])
+    if not (5 < v < 80 and px > 500):
+        raise ValueError('CAPE out of range: %s' % r)
+    d['cape'] = {'v': v, 'px': px, 'date': r['Date'], 'src': 'Shiller via datasets/s-and-p-500'}
+    print('cape', d['cape'])
+
+# Each fact sheet lists its own index first, then two comparison indices. MSCI refreshes these files every month.
+MSCI = [('c92ce29c-78d1-4fd7-b1af-e0dc389c920b', 'MSCI ACWI ex USA', ['xus', 'world', 'acwi']),
+        ('a4d530c2-caac-44be-a4c3-5e9a693e73de', 'MSCI Emerging Markets', ['em', 'acwi', 'world'])]
+
+def parse_msci(t, title, keys):
+    t = re.sub(r'\s+', ' ', t)
+    if title + ' Index (USD)' not in t:
+        raise ValueError('not the ' + title + ' fact sheet')
+    m = re.search(r'FUNDAMENTALS \(([A-Z]{3} \d{1,2}, \d{4})\).*?P/BV((?: \d+\.\d+){12})', t)
+    if not m:
+        raise ValueError('fundamentals table not found')
+    date = dt.datetime.strptime(m.group(1).title(), '%b %d, %Y').date().isoformat()
+    n = [float(x) for x in m.group(2).split()]
+    out = {k: n[i * 4 + 2] for i, k in enumerate(keys)}
+    if not all(4 < v < 45 for v in out.values()):
+        raise ValueError('P/E out of range: %s' % out)
+    return date, out
+
+def regions(d):
+    from pypdf import PdfReader
+    reg = d.setdefault('regions', {})
+    for doc, title, keys in MSCI:
+        try:
+            pdf = get('https://www.msci.com/documents/10199/' + doc)
+            date, pes = parse_msci(' '.join(p.extract_text() or '' for p in PdfReader(io.BytesIO(pdf)).pages), title, keys)
+            for k, v in pes.items():
+                if date >= reg.get(k, {}).get('date', ''):
+                    reg[k] = {'pe': v, 'date': date, 'src': title + ' fact sheet'}
+            print('msci', title, date, pes)
+        except Exception as e:
+            print('msci', title, 'failed:', e)
 
 def main():
     d = json.load(open('data.json'))
@@ -311,6 +374,11 @@ def main():
         liquidity(d)
     except Exception as e:
         print('Liquidity failed:', e)
+    for fn in (cape, regions):
+        try:
+            fn(d)
+        except Exception as e:
+            print(fn.__name__, 'failed:', e)
     d['updated'] = now.strftime('%Y-%m-%d %H:%M UTC')
     d['source'] = f'S&P: {src}. Earnings: FactSet Earnings Insight (EPS = close ÷ reported P/E).'
     json.dump(d, open('data.json', 'w'), indent=1)
